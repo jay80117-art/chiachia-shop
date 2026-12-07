@@ -1,0 +1,90 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>家佳小賣店｜密碼重設</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+body{margin:0;padding:24px 16px;background:#faf8f1;font-family:Arial,"Noto Sans TC",sans-serif;color:#39483d}
+main{max-width:420px;margin:8vh auto;padding:26px 22px;background:#fffdf8;border:1px solid #e5e2d7;border-radius:18px}
+h2{text-align:center;color:#55745f}
+p{font-size:14px;line-height:1.7}
+label{display:block;margin:16px 0 7px;font-size:14px}
+input{width:100%;box-sizing:border-box;padding:13px;border:1px solid #d9ddd5;border-radius:9px;font-size:16px}
+button{width:100%;margin-top:18px;padding:14px;border:0;border-radius:10px;background:#55745f;color:white;font-size:16px}
+#status{white-space:pre-wrap;line-height:1.7;font-size:14px;margin-top:16px}
+</style>
+</head>
+<body>
+<main>
+<h2>家佳小賣店 ♡</h2>
+<p>管理員密碼重設</p>
+
+<div id="setup">
+<p>第一次使用時，請輸入 Supabase Publishable key。</p>
+<input id="key" placeholder="sb_publishable_..." autocomplete="off">
+<button onclick="connect()">連線並確認恢復連結</button>
+</div>
+
+<form id="reset" hidden>
+<label>新密碼（至少 8 個字元）</label>
+<input id="pw" type="password" minlength="8" required>
+<label>再次輸入新密碼</label>
+<input id="pw2" type="password" minlength="8" required>
+<button type="submit">更新密碼</button>
+</form>
+
+<div id="status"></div>
+</main>
+
+<script>
+const URL="https://vsnqmlknkkslrupguxih.supabase.co";
+let client;
+
+function message(t){document.getElementById("status").textContent=t;}
+
+async function connect(){
+  const key=document.getElementById("key").value.trim();
+  if(!key.startsWith("sb_publishable_")){
+    message("請確認輸入的是 Publishable key。不要使用 Secret 或 service_role key。");
+    return;
+  }
+  try{
+    localStorage.setItem("jj_shop_publishable_key",key);
+    client=supabase.createClient(URL,key);
+    const {data,error}=await client.auth.getSession();
+    if(error) throw error;
+    if(!data.session) throw new Error("找不到有效的恢復連結，請使用最新一封密碼恢復郵件進入此頁。");
+    document.getElementById("setup").hidden=true;
+    document.getElementById("reset").hidden=false;
+    message("恢復連結確認成功，請設定新密碼。");
+  }catch(e){message("確認失敗："+e.message);}
+}
+
+async function start(){
+  const key=localStorage.getItem("jj_shop_publishable_key");
+  if(key){
+    document.getElementById("key").value=key;
+    await connect();
+  }
+}
+
+document.getElementById("reset").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const p=document.getElementById("pw").value;
+  const p2=document.getElementById("pw2").value;
+  if(p.length<8){message("密碼至少需要 8 個字元。");return;}
+  if(p!==p2){message("兩次輸入的密碼不一致。");return;}
+  try{
+    const {error}=await client.auth.updateUser({password:p});
+    if(error) throw error;
+    document.getElementById("reset").hidden=true;
+    message("密碼更新成功！請回到管理員後台，使用原本的電子郵件及新密碼登入。");
+  }catch(e){message("更新失敗："+e.message);}
+});
+start();
+</script>
+</body>
+</html>
