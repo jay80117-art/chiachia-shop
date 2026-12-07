@@ -23,9 +23,9 @@ button{width:100%;margin-top:18px;padding:14px;border:0;border-radius:10px;backg
 <p>管理員密碼重設</p>
 
 <div id="setup">
-<p>第一次使用時，請輸入 Supabase Publishable key。</p>
+<p>請輸入 Supabase Publishable key。</p>
 <input id="key" placeholder="sb_publishable_..." autocomplete="off">
-<button onclick="connect()">連線並確認恢復連結</button>
+<button type="button" onclick="connect()">連線並確認恢復連結</button>
 </div>
 
 <form id="reset" hidden>
@@ -40,151 +40,89 @@ button{width:100%;margin-top:18px;padding:14px;border:0;border-radius:10px;backg
 </main>
 
 <script>
-const URL="https://vsnqmlknkkslrupguxih.supabase.co";
+const SUPABASE_URL="https://vsnqmlknkkslrupguxih.supabase.co";
 let client;
 
-function message(t){document.getElementById("status").textContent=t;}
+function message(t){
+  document.getElementById("status").textContent=t;
+}
 
 async function connect(){
   const key=document.getElementById("key").value.trim();
+
   if(!key.startsWith("sb_publishable_")){
-    message("請確認輸入的是 Publishable key。不要使用 Secret 或 service_role key。");
+    message("請確認輸入的是 Publishable key。");
     return;
   }
+
   try{
-    localStorage.setItem("jj_shop_publishable_key",key);
-    client=supabase.createClient(URL,key);
+    client=supabase.createClient(SUPABASE_URL,key,{
+      auth:{
+        detectSessionInUrl:false,
+        persistSession:true,
+        autoRefreshToken:true,
+        flowType:"implicit"
+      }
+    });
+
+    const hash=new URLSearchParams(location.hash.slice(1));
+    const accessToken=hash.get("access_token");
+    const refreshToken=hash.get("refresh_token");
+
+    if(accessToken && refreshToken){
+      const {error}=await client.auth.setSession({
+        access_token:accessToken,
+        refresh_token:refreshToken
+      });
+      if(error) throw error;
+    }
+
     const {data,error}=await client.auth.getSession();
     if(error) throw error;
-    if(!data.session) throw new Error("找不到有效的恢復連結，請使用最新一封密碼恢復郵件進入此頁。");
+
+    if(!data.session){
+      throw new Error("沒有有效的恢復連結，請使用最新郵件重新進入。");
+    }
+
+    localStorage.setItem("jj_shop_publishable_key",key);
+    history.replaceState({},document.title,location.pathname);
+
     document.getElementById("setup").hidden=true;
     document.getElementById("reset").hidden=false;
-    message("恢復連結確認成功，請設定新密碼。");
-  }catch(e){message("確認失敗："+e.message);}
-}
+    message("驗證成功！請設定新密碼。");
 
-async function start(){
-  const key=localStorage.getItem("jj_shop_publishable_key");
-  if(key){
-    document.getElementById("key").value=key;
-    await connect();
+  }catch(e){
+    message("驗證失敗："+e.message);
   }
 }
 
 document.getElementById("reset").addEventListener("submit",async e=>{
   e.preventDefault();
+
   const p=document.getElementById("pw").value;
   const p2=document.getElementById("pw2").value;
-  if(p.length<8){message("密碼至少需要 8 個字元。");return;}
-  if(p!==p2){message("兩次輸入的密碼不一致。");return;}
-  try{
-    const {error}=await client.auth.updateUser({password:p});
-    if(error) throw error;
-    document.getElementById("reset").hidden=true;
-    message("密碼更新成功！請回到管理員後台，使用原本的電子郵件及新密碼登入。");
-  }catch(e){message("更新失敗："+e.message);}
-});
-start();
 
-const URL = "https://vsnqmlknkkslrupguxih.supabase.co";
-let client;
-
-function message(t) {
-  document.getElementById("status").textContent = t;
-}
-
-async function connect() {
-  const key = document.getElementById("key").value.trim();
-
-  if (!key.startsWith("sb_publishable_")) {
-    message("請輸入正確的 Supabase Publishable key。");
-    return;
-  }
-
-  try {
-    client = supabase.createClient(URL, key, {
-      auth: {
-        detectSessionInUrl: false,
-        persistSession: true,
-        autoRefreshToken: true,
-        flowType: "implicit"
-      }
-    });
-
-    const params = new URLSearchParams(location.search);
-    const code = params.get("code");
-    const hash = new URLSearchParams(location.hash.slice(1));
-
-    if (code) {
-      const { error } =
-        await client.auth.exchangeCodeForSession(code);
-      if (error) throw error;
-    } else if (
-      hash.get("access_token") &&
-      hash.get("refresh_token")
-    ) {
-      const { error } = await client.auth.setSession({
-        access_token: hash.get("access_token"),
-        refresh_token: hash.get("refresh_token")
-      });
-      if (error) throw error;
-    }
-
-    const { data, error } = await client.auth.getSession();
-    if (error) throw error;
-
-    if (!data.session) {
-      throw new Error("沒有有效的恢復連結，請重新寄送密碼恢復郵件。");
-    }
-
-    localStorage.setItem("jj_shop_publishable_key", key);
-    history.replaceState({}, document.title, location.pathname);
-
-    document.getElementById("setup").hidden = true;
-    document.getElementById("reset").hidden = false;
-    message("驗證成功！請設定新密碼。");
-
-  } catch (e) {
-    message("驗證失敗：" + e.message);
-  }
-}
-
-async function start() {
-  const key = localStorage.getItem("jj_shop_publishable_key");
-  if (key) {
-    document.getElementById("key").value = key;
-  }
-}
-
-document.getElementById("reset").addEventListener("submit", async e => {
-  e.preventDefault();
-
-  const p = document.getElementById("pw").value;
-  const p2 = document.getElementById("pw2").value;
-
-  if (p.length < 8) {
+  if(p.length<8){
     message("密碼至少需要 8 個字元。");
     return;
   }
 
-  if (p !== p2) {
+  if(p!==p2){
     message("兩次輸入的密碼不一致。");
     return;
   }
 
-  try {
-    const { error } = await client.auth.updateUser({ password: p });
-    if (error) throw error;
+  try{
+    const {error}=await client.auth.updateUser({password:p});
+    if(error) throw error;
 
-    document.getElementById("reset").hidden = true;
-    message("密碼更新成功！請回到管理員後台，使用原本的電子郵件及新密碼登入。");
+    document.getElementById("reset").hidden=true;
+    message("密碼更新成功！請回到管理員後台登入。");
 
-  } catch (e) {
-    message("更新失敗：" + e.message);
+  }catch(e){
+    message("更新失敗："+e.message);
   }
 });
-
-start();
-
+</script>
 </body>
 </html>
